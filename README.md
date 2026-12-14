@@ -86,7 +86,9 @@ Source page 39
 
 Sources: `[]`
 
-## Execution screenshot
+## Execution output
+
+The image below is a macOS text-view capture of the unedited standard output saved during the reload test.
 
 ![Execution output for all five questions after reloading ChromaDB](screenshots/output.png)
 
