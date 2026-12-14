@@ -4,22 +4,21 @@ Mayank Rajput · Hitech GenAI Bi-Weekly Part 2 · Project 4
 
 This Python application answers employee questions using only the 50-page NovaPay manual. Each supported answer includes the PDF page that contains it.
 
-## How it works
+## Reproduce the assessment
 
-1. **Ingest.** pypdf extracts each page separately. The script removes repeated banners and administrative notes, then normalizes whitespace.
-2. **Chunk.** Windows of up to 850 characters overlap by about 120 characters. Splits favor word boundaries and never cross pages. The assigned PDF produced 97 chunks.
-3. **Embed and store.** Sentence Transformers uses `all-MiniLM-L6-v2` to encode each chunk as a normalized 384-dimensional vector. A local ChromaDB PersistentClient stores vectors, text and one-based page numbers in `chroma_db/`.
-4. **Retrieve.** The PDF fingerprint identifies the collection. Subsequent runs reuse its document embeddings. Each query is embedded and matched against the three nearest chunks by cosine similarity. Only the strongest match is sent to the model.
-5. **Answer.** Llama 3.2 3B Instruct runs locally through llama.cpp. It extracts a supporting paragraph. The program requires an exact match after whitespace normalization and obtains the page from ChromaDB metadata. Similarity below 0.35, missing evidence or unsupported output returns `{"answer": "[not found]", "sources": []}`.
+The instructor-provided PDF is confidential. Place your authorized copy at `data/novapay_global_hr_manual_50p.pdf`. The PDF, models, ChromaDB index and local settings stay outside Git.
 
-The design favors single-page answers. A check for separately phrased subquestions rejects some partial matches. Questions requiring evidence across pages may return no answer.
+### Install
 
-## Run locally
-
-Tested on macOS with Python 3.14.6. Install llama.cpp and Ollama with Homebrew. If Ollama is not running, start `ollama serve` in another terminal before pulling the model.
+Tested on macOS with Python 3.14.6. Install [llama.cpp](https://github.com/ggml-org/llama.cpp) with its `llama-completion` executable and obtain a Llama 3.2 3B Instruct GGUF. On macOS, one way to install the tools is:
 
 ```bash
 brew install llama.cpp ollama
+```
+
+Start Ollama if needed with `ollama serve` in a separate terminal. In the project directory run:
+
+```bash
 ollama pull llama3.2:3b
 python3 -m venv .venv
 source .venv/bin/activate
@@ -27,20 +26,31 @@ python3 -m pip install -r requirements.txt
 mkdir -p data
 ```
 
-Place the instructor-provided file at `data/novapay_global_hr_manual_50p.pdf`. Its distribution restriction excludes it from this repository. Run all five questions with:
+Alternatively, skip Ollama and set `MODEL_PATH` to an existing Llama 3.2 3B Instruct GGUF. Copy `.env.example` to `.env` for local settings. Set `LLAMA_BIN` if the executable is outside PATH, or `OLLAMA_MODELS` for a custom model directory. No API keys are required. MiniLM downloads on first use unless cached. Once cached, `HF_HUB_OFFLINE=1` allows offline execution.
+
+### Run and check
 
 ```bash
 python3 main.py
+python3 evaluate.py
 ```
 
-The first run needs access to download MiniLM unless already cached. Run again to confirm that ChromaDB reports reloading 97 chunks. To rebuild from scratch, move the local `chroma_db/` directory out of the project and rerun.
+The first command prints all five questions and JSON responses. The second runs the same pipeline, checks policy terms and page references against the PDF, and requires exactly `{"answer": "[not found]", "sources": []}` for missing information. It also tests an unrelated question, a partially supported question and a two-page question. Any failed check returns a nonzero exit code. The expected values live only in the evaluator.
 
-No API keys are required. Optional settings go in a local `.env` based on `.env.example`. Set `MODEL_PATH` to use an existing Llama 3.2 3B Instruct GGUF instead of Ollama's model file. With MiniLM cached, set `HF_HUB_OFFLINE=1` for offline operation.
+To test persistence, the evaluator clears the in-process setup cache and opens the collection again with embedding generation disabled. A separate run of `main.py` also prints the number of reloaded chunks. To rebuild, move `chroma_db/` out of the project and rerun.
 
 ```python
 from main import answer
 print(answer("What is the paternity leave entitlement?"))
 ```
+
+## How the system answers a question
+
+1. **Read and split.** pypdf extracts each page separately. The script strips repeated banners and administrative notes, normalizes whitespace and splits at word boundaries. Windows contain up to 850 characters with about 120 characters of overlap. The 50-page manual produced 97 chunks.
+2. **Index.** Sentence Transformers encodes each chunk with `all-MiniLM-L6-v2`. ChromaDB stores the normalized 384-dimensional vectors, text and one-based PDF page numbers locally. The collection name includes a PDF fingerprint.
+3. **Retrieve.** Each query retrieves three chunks by cosine similarity. A passage must score at least 0.35 and fall within 0.12 of the best score. These thresholds reduce irrelevant context but may miss paraphrases.
+4. **Generate and verify.** Llama 3.2 runs locally through llama.cpp. It extracts a supporting paragraph from the selected passages. The program verifies that the answer occurs in a retrieved passage after whitespace normalization and takes the citation from that passage.
+5. **Handle multiple requests.** The program splits some independent questions joined by “and” and verifies each quote separately. A missing part rejects the whole answer. Dependent clauses stay with their subject. This simple rule does not cover every compound phrasing.
 
 ## Expected versus actual results
 
@@ -53,6 +63,17 @@ I checked the policy amounts, conditions and page numbers against the PDF. The t
 | 3 | USD 350 per night excluding local occupancy taxes, prior VP Finance approval above the cap | Cap, exclusion and approval included, p. 27 | Yes |
 | 4 | 6 weeks fully paid within 6 months of birth | 30 working days within 26 weeks, p. 39 | Yes |
 | 5 | No consumer gold card APR | `[not found]` | Yes |
+
+### Additional checks
+
+The local evaluation passed all eight question checks and the persistence check. The five assessment outputs matched the original run byte for byte.
+
+| Additional test | Observed result |
+|---|---|
+| Unrelated chief executive question | `[not found]` with no sources |
+| ESOP schedule combined with a missing cafeteria menu | `[not found]` with no partial answer |
+| ESOP schedule combined with paid paternity leave | Verified quotes from pages 11 and 39 |
+| Reopen the collection with encoding disabled | 97 chunks reloaded |
 
 ## Questions and actual generated outputs
 
