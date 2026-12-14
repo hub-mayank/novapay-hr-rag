@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+data/
+*.pdf
+chroma_db/
+*.gguf
+.venv/
+__pycache__/
+.DS_Store
