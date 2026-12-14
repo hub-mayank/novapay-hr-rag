@@ -91,7 +91,3 @@ Sources: `[]`
 The image below is a macOS text-view capture of the unedited standard output saved during the reload test.
 
 ![Execution output for all five questions after reloading ChromaDB](screenshots/output.png)
-
-## Course reference
-
-The [faculty ingestion and retrieval examples](https://github.com/provks/GenAI/tree/main/rag) informed the workflow. The local models keep the manual on the computer during inference.
